@@ -7,6 +7,7 @@ import { projects, projectMembers } from "../db/schema.js";
 import { requireAuth } from "../middleware/auth.js";
 import { loadMembership } from "../middleware/membership.js";
 import { can } from "../permissions.js";
+import { membersRouter } from "./members.js";
 
 export const projectsRouter = Router();
 
@@ -73,3 +74,5 @@ projectsRouter.get("/:projectId", loadMembership, async (req, res) => {
 
   res.json({ project, role });
 });
+
+projectsRouter.use("/:projectId/members", membersRouter);

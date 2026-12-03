@@ -8,6 +8,7 @@ import { requireAuth } from "../middleware/auth.js";
 import { loadMembership } from "../middleware/membership.js";
 import { can } from "../permissions.js";
 import { membersRouter } from "./members.js";
+import { tasksRouter } from "./tasks.js";
 
 export const projectsRouter = Router();
 
@@ -76,3 +77,4 @@ projectsRouter.get("/:projectId", loadMembership, async (req, res) => {
 });
 
 projectsRouter.use("/:projectId/members", membersRouter);
+projectsRouter.use("/:projectId/tasks", tasksRouter);

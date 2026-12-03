@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import request from "supertest";
 import { app, pool } from "./app.js";
 
-const run = Date.now();
+const run = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 const email = (name: string) => `${name}-${run}@example.com`;
 
 const owner = request.agent(app);

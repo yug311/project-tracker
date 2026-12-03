@@ -432,9 +432,11 @@ tasksRouter.get("/", async (req, res) => {
   const rows = await db
     .select({
       ...getTableColumns(tasks),
+      assigneeName: users.name,
       cursorTs: sql<string>`to_char(${tasks.createdAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
     })
     .from(tasks)
+    .leftJoin(users, eq(tasks.assigneeId, users.id))
     .where(and(...conditions))
     .orderBy(sql`${tasks.createdAt} DESC NULLS LAST`, sql`${tasks.id} DESC NULLS LAST`)
     .limit(limit + 1);

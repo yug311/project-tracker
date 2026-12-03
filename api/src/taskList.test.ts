@@ -125,3 +125,15 @@ describe("list: bad input and access", () => {
     await request(app).get(base()).expect(401);
   });
 });
+
+
+describe("list: assignee names", () => {
+  it("includes the assignee's name, or null when unassigned", async () => {
+    const res = await owner.get(`${base()}?limit=100`).expect(200);
+    const assigned = res.body.tasks.filter((t: { assigneeId: string | null }) => t.assigneeId);
+    const unassigned = res.body.tasks.filter((t: { assigneeId: string | null }) => !t.assigneeId);
+    expect(assigned).toHaveLength(4);
+    expect(assigned.every((t: { assigneeName: string }) => t.assigneeName === "member")).toBe(true);
+    expect(unassigned.every((t: { assigneeName: string | null }) => t.assigneeName === null)).toBe(true);
+  });
+});

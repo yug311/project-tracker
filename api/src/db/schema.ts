@@ -78,7 +78,15 @@ export const tasks = pgTable(
       .notNull()
       .defaultNow(),
   },
-  (t) => [index("tasks_project_status_idx").on(t.projectId, t.status)]
+  (t) => [
+  index("tasks_project_status_idx").on(t.projectId, t.status),
+  index("tasks_project_status_created_idx").on(
+    t.projectId,
+    t.status,
+    t.createdAt.desc(),
+    t.id.desc()
+  ),
+]
 );
 
 export const comments = pgTable("comments", {

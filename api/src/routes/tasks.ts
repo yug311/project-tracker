@@ -1,7 +1,7 @@
 import "express-session";
 import { Router } from "express";
 import { z } from "zod";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, getTableColumns, sql } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { tasks, projectMembers, activityLog, comments, users } from "../db/schema.js";
 import { requireAuth } from "../middleware/auth.js";
@@ -75,21 +75,6 @@ tasksRouter.post("/", async (req, res) => {
 
   res.status(201).json({ task });
 });
-
-// List tasks (simple version; filters and pagination come later)
-tasksRouter.get("/", async (req, res) => {
-  const { projectId, role } = req.membership!;
-  if (!can(role, "project:view", req.session.userId!)) return forbidden(res);
-
-  const rows = await db
-    .select()
-    .from(tasks)
-    .where(eq(tasks.projectId, projectId))
-    .orderBy(desc(tasks.createdAt));
-
-  res.json({ tasks: rows });
-});
-
 
 
 const updateTaskSchema = z.object({
@@ -386,4 +371,81 @@ tasksRouter.get("/:taskId/activity", async (req, res) => {
     .orderBy(desc(activityLog.createdAt));
 
   res.json({ activity: rows });
+});
+
+
+const listQuerySchema = z.object({
+  status: z.enum(["todo", "in_progress", "done"]).optional(),
+  priority: z.enum(["low", "medium", "high"]).optional(),
+  assigneeId: z.string().uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+  cursor: z.string().optional(),
+});
+
+function encodeCursor(createdAt: string, id: string) {
+  return Buffer.from(JSON.stringify({ t: createdAt, id })).toString("base64url");
+}
+
+function decodeCursor(cursor: string): { t: string; id: string } | null {
+  try {
+    const parsed = z
+      .object({ t: z.string().datetime(), id: z.string().uuid() })
+      .safeParse(JSON.parse(Buffer.from(cursor, "base64url").toString()));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+// List tasks: filters + keyset pagination, newest first
+tasksRouter.get("/", async (req, res) => {
+  const { projectId, role } = req.membership!;
+  if (!can(role, "project:view", req.session.userId!)) return forbidden(res);
+
+  const parsed = listQuerySchema.safeParse(req.query);
+  if (!parsed.success) {
+    return res.status(400).json({
+      error: { code: "validation_error", message: "Invalid query", details: parsed.error.flatten() },
+    });
+  }
+  const { status, priority, assigneeId, limit, cursor } = parsed.data;
+
+  const conditions = [eq(tasks.projectId, projectId)];
+  if (status) conditions.push(eq(tasks.status, status));
+  if (priority) conditions.push(eq(tasks.priority, priority));
+  if (assigneeId) conditions.push(eq(tasks.assigneeId, assigneeId));
+
+  if (cursor) {
+    const c = decodeCursor(cursor);
+    if (!c) {
+      return res.status(400).json({
+        error: { code: "invalid_cursor", message: "Invalid cursor" },
+      });
+    }
+    conditions.push(
+      sql`(${tasks.createdAt}, ${tasks.id}) < (${c.t}::timestamptz, ${c.id}::uuid)`
+    );
+  }
+
+  // Fetch one extra row to learn whether there is a next page.
+  // cursorTs is the exact Postgres timestamp (microseconds) as text.
+  const rows = await db
+    .select({
+      ...getTableColumns(tasks),
+      cursorTs: sql<string>`to_char(${tasks.createdAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
+    })
+    .from(tasks)
+    .where(and(...conditions))
+    .orderBy(sql`${tasks.createdAt} DESC NULLS LAST`, sql`${tasks.id} DESC NULLS LAST`)
+    .limit(limit + 1);
+
+  const hasMore = rows.length > limit;
+  const page = hasMore ? rows.slice(0, limit) : rows;
+  const last = page[page.length - 1];
+  const nextCursor = hasMore && last ? encodeCursor(last.cursorTs, last.id) : null;
+
+  res.json({
+    tasks: page.map(({ cursorTs, ...task }) => task),
+    nextCursor,
+  });
 });

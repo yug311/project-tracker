@@ -3,7 +3,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { db } from "../db/index.js";
-import { tasks, projectMembers, activityLog } from "../db/schema.js";
+import { tasks, projectMembers, activityLog, comments, users } from "../db/schema.js";
 import { requireAuth } from "../middleware/auth.js";
 import { loadMembership } from "../middleware/membership.js";
 import { can } from "../permissions.js";
@@ -228,4 +228,162 @@ tasksRouter.patch("/:taskId", async (req, res) => {
   }
 
   res.json({ task: updated });
+});
+
+
+// Helper: find a task inside the current project, or null.
+async function findTask(projectId: string, taskId: string) {
+  if (!z.string().uuid().safeParse(taskId).success) return null;
+  const [task] = await db
+    .select()
+    .from(tasks)
+    .where(and(eq(tasks.id, taskId), eq(tasks.projectId, projectId)));
+  return task ?? null;
+}
+
+const taskNotFound = (res: any) =>
+  res.status(404).json({ error: { code: "not_found", message: "Task not found" } });
+
+// Delete a task
+tasksRouter.delete("/:taskId", async (req, res) => {
+  const { projectId, role } = req.membership!;
+  const userId = req.session.userId!;
+
+  const task = await findTask(projectId, String(req.params.taskId));
+  if (!task) return taskNotFound(res);
+
+  const resource = { createdBy: task.createdBy, assigneeId: task.assigneeId };
+  if (!can(role, "task:delete", userId, resource)) return forbidden(res);
+
+  await db.transaction(async (tx) => {
+    await tx.insert(activityLog).values({
+      projectId,
+      taskId: task.id,
+      actorId: userId,
+      action: "task_deleted",
+      details: { title: task.title },
+    });
+    await tx.delete(tasks).where(eq(tasks.id, task.id));
+  });
+
+  res.status(204).end();
+});
+
+// List comments on a task
+tasksRouter.get("/:taskId/comments", async (req, res) => {
+  const { projectId } = req.membership!;
+  const task = await findTask(projectId, String(req.params.taskId));
+  if (!task) return taskNotFound(res);
+
+  const rows = await db
+    .select({
+      id: comments.id,
+      body: comments.body,
+      authorId: comments.authorId,
+      authorName: users.name,
+      createdAt: comments.createdAt,
+    })
+    .from(comments)
+    .innerJoin(users, eq(comments.authorId, users.id))
+    .where(eq(comments.taskId, task.id))
+    .orderBy(comments.createdAt);
+
+  res.json({ comments: rows });
+});
+
+// Add a comment
+const commentSchema = z.object({ body: z.string().min(1).max(5000) });
+
+tasksRouter.post("/:taskId/comments", async (req, res) => {
+  const { projectId, role } = req.membership!;
+  const userId = req.session.userId!;
+
+  const task = await findTask(projectId, String(req.params.taskId));
+  if (!task) return taskNotFound(res);
+  if (!can(role, "comment:create", userId)) return forbidden(res);
+
+  const parsed = commentSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      error: { code: "validation_error", message: "Invalid input", details: parsed.error.flatten() },
+    });
+  }
+
+  const comment = await db.transaction(async (tx) => {
+    const [c] = await tx
+      .insert(comments)
+      .values({ taskId: task.id, authorId: userId, body: parsed.data.body })
+      .returning();
+    await tx.insert(activityLog).values({
+      projectId,
+      taskId: task.id,
+      actorId: userId,
+      action: "comment_added",
+      details: { commentId: c.id },
+    });
+    return c;
+  });
+
+  res.status(201).json({ comment });
+});
+
+// Delete a comment
+tasksRouter.delete("/:taskId/comments/:commentId", async (req, res) => {
+  const { projectId, role } = req.membership!;
+  const userId = req.session.userId!;
+
+  const task = await findTask(projectId, String(req.params.taskId));
+  if (!task) return taskNotFound(res);
+
+  const commentId = String(req.params.commentId);
+  if (!z.string().uuid().safeParse(commentId).success) {
+    return res.status(404).json({ error: { code: "not_found", message: "Comment not found" } });
+  }
+  const [comment] = await db
+    .select()
+    .from(comments)
+    .where(and(eq(comments.id, commentId), eq(comments.taskId, task.id)));
+  if (!comment) {
+    return res.status(404).json({ error: { code: "not_found", message: "Comment not found" } });
+  }
+
+  if (!can(role, "comment:delete", userId, { createdBy: comment.authorId })) {
+    return forbidden(res);
+  }
+
+  await db.transaction(async (tx) => {
+    await tx.delete(comments).where(eq(comments.id, comment.id));
+    await tx.insert(activityLog).values({
+      projectId,
+      taskId: task.id,
+      actorId: userId,
+      action: "comment_deleted",
+      details: { commentId: comment.id },
+    });
+  });
+
+  res.status(204).end();
+});
+
+// Activity history for a task (newest first)
+tasksRouter.get("/:taskId/activity", async (req, res) => {
+  const { projectId } = req.membership!;
+  const task = await findTask(projectId, String(req.params.taskId));
+  if (!task) return taskNotFound(res);
+
+  const rows = await db
+    .select({
+      id: activityLog.id,
+      action: activityLog.action,
+      details: activityLog.details,
+      actorId: activityLog.actorId,
+      actorName: users.name,
+      createdAt: activityLog.createdAt,
+    })
+    .from(activityLog)
+    .innerJoin(users, eq(activityLog.actorId, users.id))
+    .where(eq(activityLog.taskId, task.id))
+    .orderBy(desc(activityLog.createdAt));
+
+  res.json({ activity: rows });
 });

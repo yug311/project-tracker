@@ -4,6 +4,7 @@ import session from "express-session";
 import connectPgSimple from "connect-pg-simple";
 import pg from "pg";
 import { authRouter } from "./routes/auth.js";
+import { projectsRouter } from "./routes/projects.js";
 
 const app = express();
 app.use(express.json());
@@ -31,6 +32,7 @@ app.get("/health", (_req, res) => {
 });
 
 app.use("/auth", authRouter);
+app.use("/projects", projectsRouter);
 
 const port = Number(process.env.PORT) || 3000;
 app.listen(port, () => {

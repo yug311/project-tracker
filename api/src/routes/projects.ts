@@ -1,0 +1,56 @@
+import "express-session";
+import { Router } from "express";
+import { z } from "zod";
+import { eq } from "drizzle-orm";
+import { db } from "../db/index.js";
+import { projects, projectMembers } from "../db/schema.js";
+import { requireAuth } from "../middleware/auth.js";
+
+export const projectsRouter = Router();
+
+projectsRouter.use(requireAuth);
+
+const createProjectSchema = z.object({
+  name: z.string().min(1).max(100),
+  description: z.string().max(1000).optional(),
+});
+
+projectsRouter.post("/", async (req, res) => {
+  const parsed = createProjectSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      error: { code: "validation_error", message: "Invalid input", details: parsed.error.flatten() },
+    });
+  }
+  const userId = req.session.userId!;
+
+  const project = await db.transaction(async (tx) => {
+    const [p] = await tx
+      .insert(projects)
+      .values({ ...parsed.data, createdBy: userId })
+      .returning();
+    await tx.insert(projectMembers).values({
+      projectId: p.id,
+      userId,
+      role: "owner",
+    });
+    return p;
+  });
+
+  res.status(201).json({ project });
+});
+
+projectsRouter.get("/", async (req, res) => {
+  const rows = await db
+    .select({
+      id: projects.id,
+      name: projects.name,
+      description: projects.description,
+      role: projectMembers.role,
+    })
+    .from(projectMembers)
+    .innerJoin(projects, eq(projectMembers.projectId, projects.id))
+    .where(eq(projectMembers.userId, req.session.userId!));
+
+  res.json({ projects: rows });
+});

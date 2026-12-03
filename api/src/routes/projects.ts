@@ -5,6 +5,8 @@ import { eq } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { projects, projectMembers } from "../db/schema.js";
 import { requireAuth } from "../middleware/auth.js";
+import { loadMembership } from "../middleware/membership.js";
+import { can } from "../permissions.js";
 
 export const projectsRouter = Router();
 
@@ -53,4 +55,21 @@ projectsRouter.get("/", async (req, res) => {
     .where(eq(projectMembers.userId, req.session.userId!));
 
   res.json({ projects: rows });
+});
+
+projectsRouter.get("/:projectId", loadMembership, async (req, res) => {
+  const { projectId, role } = req.membership!;
+
+  if (!can(role, "project:view", req.session.userId!)) {
+    return res.status(403).json({
+      error: { code: "forbidden", message: "Not allowed" },
+    });
+  }
+
+  const [project] = await db
+    .select()
+    .from(projects)
+    .where(eq(projects.id, projectId));
+
+  res.json({ project, role });
 });

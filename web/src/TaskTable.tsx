@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, ApiError } from "./api";
+import TaskForm from "./TaskForm";
 
 export type Task = {
   id: string;
@@ -16,9 +17,11 @@ type Page = { tasks: Task[]; nextCursor: string | null };
 
 export default function TaskTable({
   projectId,
+  role,
   onOpenTask,
 }: {
   projectId: string;
+  role: string;
   onOpenTask: (t: Task) => void;
 }) {
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -27,6 +30,7 @@ export default function TaskTable({
   const [priority, setPriority] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
 
   function query(extra?: string) {
     const p = new URLSearchParams({ limit: "20" });
@@ -48,7 +52,7 @@ export default function TaskTable({
       .catch((err) => setError(err instanceof ApiError ? err.message : "Network error"))
       .finally(() => setLoading(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectId, status, priority]);
+    }, [projectId, status, priority, reloadKey]);
 
   async function loadMore() {
     if (!cursor) return;
@@ -63,7 +67,8 @@ export default function TaskTable({
 
   return (
     <div>
-      <div style={{ display: "flex", gap: 8, margin: "12px 0" }}>
+      <TaskForm projectId={projectId} role={role} onCreated={() => setReloadKey((k) => k + 1)} />
+      <div className="toolbar">
         <select value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="">All statuses</option>
           <option value="todo">To do</option>
@@ -78,15 +83,16 @@ export default function TaskTable({
         </select>
       </div>
 
-      {error && <p style={{ color: "crimson" }}>{error}</p>}
+      {error && <p className="error">{error}</p>}
       {loading ? (
         <p>Loading...</p>
       ) : tasks.length === 0 ? (
         <p>No tasks match.</p>
       ) : (
-        <table style={{ width: "100%", borderCollapse: "collapse" }}>
+        <div className="card">
+        <table>
           <thead>
-            <tr style={{ textAlign: "left" }}>
+            <tr>
               <th>Title</th>
               <th>Status</th>
               <th>Priority</th>
@@ -98,14 +104,15 @@ export default function TaskTable({
             {tasks.map((t) => (
               <tr key={t.id} onClick={() => onOpenTask(t)} style={{ cursor: "pointer" }}>
                 <td>{t.title}</td>
-                <td>{t.status.replace("_", " ")}</td>
-                <td>{t.priority}</td>
+                <td><span className={`badge ${t.status}`}>{t.status.replace("_", " ")}</span></td>    
+                <td><span className={`badge p-${t.priority}`}>{t.priority}</span></td>
                 <td>{t.assigneeName ?? "—"}</td>
                 <td>{t.dueDate ?? "—"}</td>
               </tr>
             ))}
           </tbody>
         </table>
+        </div>
       )}
 
       {cursor && <button onClick={loadMore} style={{ marginTop: 12 }}>Load more</button>}

@@ -42,17 +42,18 @@ export default function ProjectList({ onOpen }: { onOpen: (p: Project) => void }
       ) : projects.length === 0 ? (
         <p>No projects yet.</p>
       ) : (
-        <ul>
-          {projects.map((p) => (
+        <ul className="project-list">
+        {projects.map((p) => (
             <li key={p.id}>
-              <button onClick={() => onOpen(p)}>{p.name}</button> <small>({p.role})</small>
+            <button className="link" onClick={() => onOpen(p)}>{p.name}</button>
+            <span className="badge role">{p.role}</span>
             </li>
-          ))}
+        ))}
         </ul>
       )}
       <form onSubmit={create} style={{ display: "flex", gap: 8, marginTop: 16 }}>
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="New project name" />
-        <button type="submit">Create</button>
+        <button className="primary" type="submit">Create</button>
       </form>
     </div>
   );

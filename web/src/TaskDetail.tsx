@@ -83,12 +83,12 @@ export default function TaskDetail({ projectId, taskId }: { projectId: string; t
     }
   }
 
-  if (!task) return error ? <p style={{ color: "crimson" }}>{error}</p> : <p>Loading...</p>;
+  if (!task) return error ? <p className="error">{error}</p> : <p>Loading...</p>;
 
   return (
-    <div>
+    <div className="card">
       <h3>{task.title}</h3>
-      {error && <p style={{ color: "crimson" }}>{error}</p>}
+      {error && <p className="error">{error}</p>}
       <p>
         Status: <strong>{task.status.replace("_", " ")}</strong>{" "}
         <select value="" onChange={(e) => e.target.value && changeStatus(e.target.value)}>

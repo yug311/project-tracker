@@ -50,7 +50,7 @@ Details, including what went wrong along the way, are in [PERFORMANCE.md](PERFOR
 
 ## Design
 
-[DESIGN.md](DESIGN.md) holds the data model, permissions table, status rules, and concurrency plan.
+[DESIGN.md](DESIGN.md) holds the data model, permissions table, status rules, and concurrency plan. [docs/ADR.md](docs/ADR.md) explains the main decisions (sessions vs JWT, 404 vs 403, optimistic locking, deployment shape).
 
 ## Run locally
 

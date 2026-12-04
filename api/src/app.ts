@@ -14,6 +14,7 @@ if (process.env.NODE_ENV === "production" && !process.env.SESSION_SECRET) {
 }
 
 export const app = express();
+app.set("trust proxy", 1);
 app.use(express.json());
 
 const PgStore = connectPgSimple(session);

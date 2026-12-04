@@ -114,3 +114,13 @@ export const activityLog = pgTable("activity_log", {
   details: jsonb("details"),
   createdAt: createdAt(),
 });
+
+export const session = pgTable(
+  "session",
+  {
+    sid: text("sid").primaryKey(),
+    sess: jsonb("sess").notNull(),
+    expire: timestamp("expire", { precision: 6, mode: "date" }).notNull(),
+  },
+  (t) => [index("IDX_session_expire").on(t.expire)]
+);

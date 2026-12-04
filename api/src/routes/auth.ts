@@ -45,13 +45,24 @@ authRouter.post("/signup", async (req, res) => {
   }
 
   const passwordHash = await argon2.hash(password);
-  const [user] = await db
-    .insert(users)
-    .values({ email: normalizedEmail, passwordHash, name })
-    .returning({ id: users.id, email: users.email, name: users.name });
+  try {
+    const [user] = await db
+      .insert(users)
+      .values({ email: normalizedEmail, passwordHash, name })
+      .returning({ id: users.id, email: users.email, name: users.name });
 
-  req.session.userId = user.id;
-  res.status(201).json({ user });
+    req.session.userId = user.id;
+    res.status(201).json({ user });
+  } catch (err: any) {
+    // 23505 = Postgres "unique violation". Drizzle may wrap the original error in `cause`.
+    const code = err?.code ?? err?.cause?.code;
+    if (code === "23505") {
+      return res.status(409).json({
+        error: { code: "email_taken", message: "Email already registered" },
+      });
+    }
+    throw err;
+  }
 });
 
 authRouter.post("/login", async (req, res) => {

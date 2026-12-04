@@ -76,5 +76,48 @@ projectsRouter.get("/:projectId", loadMembership, async (req, res) => {
   res.json({ project, role });
 });
 
+const updateProjectSchema = z
+  .object({
+    name: z.string().min(1).max(100).optional(),
+    description: z.string().max(1000).nullable().optional(),
+  })
+  .refine((v) => v.name !== undefined || v.description !== undefined, {
+    message: "Provide a name or description",
+  });
+
+// Edit a project (owner and admin)
+projectsRouter.patch("/:projectId", loadMembership, async (req, res) => {
+  const { projectId, role } = req.membership!;
+  if (!can(role, "project:edit", req.session.userId!)) {
+    return res.status(403).json({ error: { code: "forbidden", message: "Not allowed" } });
+  }
+
+  const parsed = updateProjectSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      error: { code: "validation_error", message: "Invalid input", details: parsed.error.flatten() },
+    });
+  }
+
+  const [project] = await db
+    .update(projects)
+    .set(parsed.data)
+    .where(eq(projects.id, projectId))
+    .returning();
+
+  res.json({ project });
+});
+
+// Delete a project (owner only)
+projectsRouter.delete("/:projectId", loadMembership, async (req, res) => {
+  const { projectId, role } = req.membership!;
+  if (!can(role, "project:delete", req.session.userId!)) {
+    return res.status(403).json({ error: { code: "forbidden", message: "Not allowed" } });
+  }
+
+  await db.delete(projects).where(eq(projects.id, projectId));
+  res.status(204).end();
+});
+
 projectsRouter.use("/:projectId/members", membersRouter);
 projectsRouter.use("/:projectId/tasks", tasksRouter);

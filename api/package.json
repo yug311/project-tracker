@@ -8,7 +8,8 @@
     "build": "tsc",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "seed:load": "tsx src/scripts/seedLoad.ts"
+    "seed:load": "tsx src/scripts/seedLoad.ts",
+    "seed:demo": "tsx src/scripts/seedDemo.ts"
   },
   "keywords": [],
   "author": "",

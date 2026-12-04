@@ -9,7 +9,7 @@ export class ApiError extends Error {
   }
 }
 
-export async function api<T = any>(
+export async function api<T = unknown>(
   path: string,
   options: { method?: string; body?: unknown } = {}
 ): Promise<T> {

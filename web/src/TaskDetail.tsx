@@ -3,7 +3,13 @@ import { api, ApiError } from "./api";
 import type { Task } from "./TaskTable";
 
 type Comment = { id: string; body: string; authorName: string; createdAt: string };
-type Activity = { id: string; action: string; actorName: string; details: any; createdAt: string };
+type Activity = {
+  id: string;
+  action: string;
+  actorName: string;
+  details: { from?: string; to?: string; fields?: string[] } | null;
+  createdAt: string;
+};
 
 // Mirrors the server's state machine (the server still enforces it).
 const nextStatuses: Record<Task["status"], Task["status"][]> = {

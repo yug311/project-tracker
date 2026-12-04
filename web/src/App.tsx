@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { api, ApiError } from "./api";
 import ProjectList from "./ProjectList";
+import TaskTable, { type Task } from "./TaskTable";
+import TaskDetail from "./TaskDetail";
 
 type User = { id: string; email: string; name: string };
 type Project = { id: string; name: string; description: string | null; role: string };
@@ -12,6 +14,7 @@ export default function App() {
   const [email, setEmail] = useState("alice@demo.example.com");
   const [password, setPassword] = useState("demo-password-123");
   const [error, setError] = useState("");
+  const [task, setTask] = useState<Task | null>(null);
 
   useEffect(() => {
     api<{ user: User }>("/auth/me")
@@ -70,9 +73,16 @@ export default function App() {
       <hr />
       {project ? (
         <div>
-          <button onClick={() => setProject(null)}>← Back to projects</button>
+          <button onClick={() => { setProject(null); setTask(null); }}>← Back to projects</button>
           <h2>{project.name}</h2>
-          <p>Task table goes here next.</p>
+          {task ? (
+            <div>
+              <button onClick={() => setTask(null)}>← Back to tasks</button>
+              <TaskDetail projectId={project.id} taskId={task.id} />
+            </div>
+          ) : (
+            <TaskTable projectId={project.id} onOpenTask={setTask} />
+          )}
         </div>
       ) : (
         <ProjectList onOpen={setProject} />

@@ -451,3 +451,18 @@ tasksRouter.get("/", async (req, res) => {
     nextCursor,
   });
 });
+
+
+// Get one task
+tasksRouter.get("/:taskId", async (req, res) => {
+  const { projectId } = req.membership!;
+  const task = await findTask(projectId, String(req.params.taskId));
+  if (!task) return taskNotFound(res);
+
+  let assigneeName: string | null = null;
+  if (task.assigneeId) {
+    const [u] = await db.select({ name: users.name }).from(users).where(eq(users.id, task.assigneeId));
+    assigneeName = u?.name ?? null;
+  }
+  res.json({ task: { ...task, assigneeName } });
+});
